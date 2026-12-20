@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contiguous Memory Allocation Simulator</title>
+<meta name="claude:search" content="Interactive operating systems simulator for contiguous memory allocation. Allocate and free processes with First Fit, Best Fit, Worst Fit and Next Fit in fixed or variable partitions, watch a step-by-step scan trace, fragmentation stats, compaction and a side-by-side algorithm comparison.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#f3f5f7;--panel:#fff;--ink:#16202e;--mute:#5d6b7c;--line:#d7dde4;--acc:#0b7f86;--free:#e8edf1;--bad:#b3261e;--ok:#1b7a43;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--mute:#93a1b2;--line:#2b3744;--acc:#42c3c9;--free:#222e3a;--bad:#ff8a80;--ok:#6fd49a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--mute:#93a1b2;--line:#2b3744;--acc:#42c3c9;--free:#222e3a;--bad:#ff8a80;--ok:#6fd49a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 4px;font-weight:600}
+h2{font-size:1rem;margin:0 0 10px;font-weight:600}
+p.sub{margin:0 0 18px;color:var(--mute);max-width:62ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:14px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+label{display:block;font-size:.8rem;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+@media (prefers-color-scheme:dark){button.p{color:#06262a}}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tabs{display:flex;gap:6px}.tabs button{flex:1}.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#bar{display:flex;height:84px;border:1px solid var(--ink);border-radius:6px;overflow:hidden;background:var(--free)}
+.blk{flex-basis:0;min-width:2px;border-right:1px solid var(--ink);position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:.78rem;line-height:1.25;overflow:hidden;color:#16202e;cursor:default}
+.blk:last-child{border-right:0}
+.blk.free{background:var(--free);color:var(--mute)}
+.blk .ifr{position:absolute;right:0;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(179,38,30,.55) 0 4px,rgba(179,38,30,.15) 4px 8px)}
+.blk.seen{outline:2px dashed var(--acc);outline-offset:-3px}
+.blk.pick{outline:3px solid var(--acc);outline-offset:-3px}
+.blk span{position:relative;z-index:1;white-space:nowrap}
+.ruler{display:flex;justify-content:space-between;font:.72rem "IBM Plex Mono",monospace;color:var(--mute);margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:1.2rem;font-weight:600}.stat small{color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:500}
+td.m{font-family:"IBM Plex Mono",monospace}
+.wrapx{overflow-x:auto}
+#log{max-height:260px;overflow:auto;margin:0;padding:0;list-style:none;font-size:.86rem}
+#log li{padding:4px 0 4px 10px;border-left:3px solid var(--line);margin-bottom:3px}
+#log li.h{border-color:var(--acc);font-weight:500}
+#log li.e{border-color:var(--bad);color:var(--bad)}
+#log li.o{border-color:var(--ok)}
+.procs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{border-radius:999px;padding:3px 10px;font-size:.8rem;color:#16202e;border:1px solid rgba(0,0,0,.25);cursor:pointer}
+.note{font-size:.84rem;color:var(--mute);margin:8px 0 0}
+.good{color:var(--ok)}.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Contiguous memory allocation simulator</h1>
+<p class="sub">Allocate and free processes, then watch how the OS scans the memory map, picks a block, splits it and merges free space.</p>
+
+<div class="grid">
+<div>
+<div class="card">
+<h2>Memory setup</h2>
+<div class="tabs" role="tablist">
+<button id="tv" class="on" onclick="setMode('var')">Variable partitions</button>
+<button id="tf" onclick="setMode('fix')">Fixed partitions</button>
+</div>
+<div id="varCfg"><label for="tot">Total memory (KB)</label><input id="tot" type="number" value="1000" min="100"></div>
+<div id="fixCfg" hidden><label for="parts">Partition sizes (KB, comma separated)</label><input id="parts" value="100,500,200,300,600"></div>
+<div class="btns"><button class="p" onclick="init()">Reset memory</button><button onclick="demo()">Load example</button></div>
+</div>
+<div class="card">
+<h2>Allocate a process</h2>
+<label for="algo">Algorithm</label>
+<select id="algo" onchange="algoNote()"><option value="first">First Fit</option><option value="best">Best Fit</option><option value="worst">Worst Fit</option><option value="next">Next Fit</option></select>
+<label for="sz">Process size (KB)</label>
+<input id="sz" type="number" min="1" value="212">
+<div class="btns"><button class="p" onclick="alloc()">Allocate</button><button id="cmp" onclick="compact()">Compact</button></div>
+<p class="note" id="anote"></p>
+<h2 style="margin-top:14px">Running processes</h2>
+<div class="procs" id="procs"></div>
+<p class="note">Tap a process to free it.</p>
+</div>
+</div>
+
+<div>
+<div class="card">
+<h2>Memory map</h2>
+<div id="bar" aria-label="Memory map"></div>
+<div class="ruler"><span>0</span><span id="endAddr"></span></div>
+<p class="note">Hatched red = internal fragmentation (wasted inside a block). Dashed outline = block the OS examined. Solid outline = block chosen.</p>
+</div>
+<div class="card"><div class="stats" id="stats"></div></div>
+<div class="card"><h2>What the OS is doing</h2><ul id="log"></ul></div>
+<div class="card wrapx"><h2>Block table (like the OS free list)</h2><table><thead><tr><th>#</th><th>Start</th><th>End</th><th>Size</th><th>State</th><th>Process</th><th>Wasted</th></tr></thead><tbody id="tbl"></tbody></table></div>
+</div>
+</div>
+
+<div class="card">
+<h2>Compare all four algorithms</h2>
+<p class="note" style="margin-top:0">Runs the same request sequence on a fresh copy of the current setup. Use this for your demo.</p>
+<label for="seq">Process sizes (KB, in arrival order)</label>
+<div class="row"><input id="seq" value="212,417,112,426"><button class="p" style="flex:0 0 auto" onclick="compare()">Compare</button></div>
+<div class="wrapx" id="cmpOut"></div>
+</div>
+</div>
+
+<script>
+var mem=[],mode='var',ptr=0,nextId=1,seen=[],pick=-1,logN=0;
+var $=function(i){return document.getElementById(i)};
+var NAMES={first:'First Fit',best:'Best Fit',worst:'Worst Fit',next:'Next Fit'};
+var NOTES={first:'Scans from address 0 and takes the first free block that is big enough. Fast, but small holes pile up at the start.',best:'Scans every block and takes the smallest one that fits. Leaves the smallest leftover, but creates many tiny unusable holes.',worst:'Scans every block and takes the largest one. The leftover stays big enough to be useful, but large blocks vanish quickly.',next:'Like First Fit, but resumes scanning from where the last allocation ended, wrapping around at the end.'};
+function hue(id){return (id*67)%360}
+function reindex(){var s=0;mem.forEach(function(b){b.s=s;s+=b.size})}
+function say(t,c){var li=document.createElement('li');li.textContent=t;if(c)li.className=c;var l=$('log');l.appendChild(li);while(l.children.length>80)l.removeChild(l.firstChild);l.scrollTop=l.scrollHeight}
+function setMode(m){mode=m;$('tv').className=m=='var'?'on':'';$('tf').className=m=='fix'?'on':'';$('varCfg').hidden=m!='var';$('fixCfg').hidden=m!='fix';$('cmp').disabled=m=='fix';init()}
+function build(m){if(m=='var'){var t=Math.max(1,parseInt($('tot').value)||1000);return [{size:t,pid:null,req:0}]}
+ var p=$('parts').value.split(',').map(function(x){return parseInt(x)}).filter(function(x){return x>0});if(!p.length)p=[100,500,200,300,600];
+ return p.map(function(x){return {size:x,pid:null,req:0}})}
+function init(){mem=build(mode);ptr=0;nextId=1;seen=[];pick=-1;reindex();$('log').innerHTML='';
+ say(mode=='var'?'Memory starts as one big free block. It will be split on demand.':'Memory is cut into '+mem.length+' fixed partitions. Each can hold exactly one process.','h');render()}
+function algoNote(){$('anote').textContent=NOTES[$('algo').value]}
+function choose(m,size,algo,p){var n=m.length,tr=[],best=-1,order=[];
+ for(var k=0;k<n;k++)order.push(algo=='next'?(p+k)%n:k);
+ for(var j=0;j<order.length;j++){var i=order[j],b=m[i];
+  if(b.pid!==null){tr.push({i:i,t:'occupied by P'+b.pid+', skip'});continue}
+  if(b.size<size){tr.push({i:i,t:'free but too small ('+b.size+' < '+size+' KB)'});continue}
+  tr.push({i:i,t:'free and fits ('+b.size+' ≥ '+size+' KB)'});
+  if(algo=='first'||algo=='next'){best=i;break}
+  if(best<0||(algo=='best'?b.size<m[best].size:b.size>m[best].size))best=i}
+ return {idx:best,tr:tr}}
+function place(m,i,size,id,fixed){var b=m[i];if(!fixed&&b.size>size){m.splice(i+1,0,{size:b.size-size,pid:null,req:0});b.size=size}
+ b.pid=id;b.req=size;var s=0;m.forEach(function(x){x.s=s;s+=x.size})}
+function alloc(){var size=parseInt($('sz').value),algo=$('algo').value;if(!(size>0)){say('Enter a process size above 0.','e');return}
+ var id=nextId,r=choose(mem,size,algo,ptr);seen=r.tr.map(function(x){return x.i});pick=r.idx;
+ say('Request: P'+id+' needs '+size+' KB using '+NAMES[algo]+'.','h');
+ r.tr.forEach(function(x){var b=mem[x.i];say('Block '+x.i+' ('+b.s+'–'+(b.s+b.size-1)+', '+b.size+' KB): '+x.t)});
+ if(r.idx<0){var fr=0,big=0;mem.forEach(function(b){if(b.pid===null){fr+=b.size;big=Math.max(big,b.size)}});
+  say('No single free block can hold '+size+' KB.'+(mode=='var'&&fr>=size?' Total free memory is '+fr+' KB, so this is external fragmentation. Try Compact.':''),'e');render();return}
+ var b=mem[r.idx],old=b.size;place(mem,r.idx,size,id,mode=='fix');nextId++;ptr=r.idx;
+ if(mode=='var')say('Placed P'+id+' at address '+mem[r.idx].s+'.'+(old>size?' Split the '+old+' KB block into '+size+' KB used + '+(old-size)+' KB free.':' Exact fit, no split.'),'o');
+ else say('Placed P'+id+' in partition '+r.idx+'. '+(old-size)+' KB inside it is wasted (internal fragmentation).','o');
+ render()}
+function freeP(id){var i=mem.findIndex(function(b){return b.pid===id});if(i<0)return;mem[i].pid=null;mem[i].req=0;seen=[];pick=i;say('Freed P'+id+' (block '+i+').','h');
+ if(mode=='var'){var merged=0,k=0;while(k<mem.length-1){if(mem[k].pid===null&&mem[k+1].pid===null){mem[k].size+=mem[k+1].size;mem.splice(k+1,1);merged++}else k++}
+  if(merged)say('Coalesced '+merged+' adjacent free block(s) into one hole.','o');pick=-1}
+ reindex();ptr=0;render()}
+function compact(){if(mode!='var')return;var used=mem.filter(function(b){return b.pid!==null}),fr=mem.reduce(function(a,b){return a+(b.pid===null?b.size:0)},0);
+ mem=used;if(fr>0)mem.push({size:fr,pid:null,req:0});reindex();ptr=0;seen=[];pick=-1;say('Compaction: moved all '+used.length+' process(es) to the start. Free space is now one '+fr+' KB block at the end.','o');render()}
+function render(){var tot=mem.reduce(function(a,b){return a+b.size},0),bar=$('bar');bar.innerHTML='';
+ mem.forEach(function(b,i){var d=document.createElement('div');d.className='blk'+(b.pid===null?' free':'')+(seen.indexOf(i)>=0?' seen':'')+(i===pick?' pick':'');d.style.flexGrow=b.size;
+  if(b.pid!==null)d.style.background='hsl('+hue(b.pid)+',65%,78%)';
+  d.title='Block '+i+': '+b.s+'–'+(b.s+b.size-1)+', '+b.size+' KB';
+  if(b.pid!==null&&mode=='fix'&&b.size>b.req){var w=document.createElement('div');w.className='ifr';w.style.width=((b.size-b.req)/b.size*100)+'%';d.appendChild(w)}
+  d.innerHTML+='<span>'+(b.pid!==null?'P'+b.pid:'Free')+'</span><span>'+b.size+'K</span>';bar.appendChild(d)});
+ $('endAddr').textContent=tot+' KB';
+ var used=0,free=0,big=0,ifr=0;mem.forEach(function(b){if(b.pid===null){free+=b.size;big=Math.max(big,b.size)}else{used+=b.req;if(mode=='fix')ifr+=b.size-b.req}});
+ var ext=mode=='var'?free-big:free;
+ $('stats').innerHTML=st(used+' KB','Used by processes')+st(free+' KB','Free total')+st(big+' KB','Largest free block')+(mode=='fix'?st(ifr+' KB','Internal fragmentation'):st(ext+' KB','External fragmentation'))+st(Math.round(used/tot*100)+'%','Utilization');
+ var ps=$('procs');ps.innerHTML='';mem.forEach(function(b){if(b.pid!==null){var c=document.createElement('button');c.className='chip';c.style.background='hsl('+hue(b.pid)+',65%,78%)';c.textContent='P'+b.pid+' · '+b.req+'K';c.onclick=function(){freeP(b.pid)};ps.appendChild(c)}});
+ if(!ps.children.length)ps.innerHTML='<span class="note">None yet.</span>';
+ $('tbl').innerHTML=mem.map(function(b,i){return '<tr><td>'+i+'</td><td class="m">'+b.s+'</td><td class="m">'+(b.s+b.size-1)+'</td><td>'+b.size+' KB</td><td>'+(b.pid===null?'Free':'Used')+'</td><td>'+(b.pid===null?'–':'P'+b.pid+' ('+b.req+' KB)')+'</td><td>'+(b.pid!==null&&mode=='fix'?(b.size-b.req)+' KB':'–')+'</td></tr>'}).join('')}
+function st(v,l){return '<div class="stat"><b>'+v+'</b><small>'+l+'</small></div>'}
+function demo(){mode='fix';$('tf').className='on';$('tv').className='';$('varCfg').hidden=true;$('fixCfg').hidden=false;$('cmp').disabled=true;$('parts').value='100,500,200,300,600';$('seq').value='212,417,112,426';init();
+ var a=$('algo').value;[212,417,112,426].forEach(function(s){$('sz').value=s;alloc()});$('sz').value=100}
+function compare(){var sizes=$('seq').value.split(',').map(function(x){return parseInt(x)}).filter(function(x){return x>0});if(!sizes.length)return;
+ var rows='';Object.keys(NAMES).forEach(function(a){var m=build(mode),p=0,waiting=0,cells='',lines=[];m.forEach(function(b){b.s=0});
+  sizes.forEach(function(sz,k){var r=choose(m,sz,a,p);if(r.idx<0){waiting++;cells+='<td class="bad">waits</td>';return}
+   place(m,r.idx,sz,k+1,mode=='fix');p=r.idx;cells+='<td>'+(mode=='fix'?'part '+r.idx+' ('+m[r.idx].size+'K)':'@'+m[r.idx].s)+'</td>'});
+  var w=0,free=0,big=0;m.forEach(function(b){if(b.pid!==null){if(mode=='fix')w+=b.size-b.req}else{free+=b.size;big=Math.max(big,b.size)}});
+  rows+='<tr><td><b>'+NAMES[a]+'</b></td>'+cells+'<td class="'+(waiting?'bad':'good')+'">'+(sizes.length-waiting)+'/'+sizes.length+'</td><td>'+(mode=='fix'?w+' KB internal':(free-big)+' KB external')+'</td></tr>'});
+ var h='<table><thead><tr><th>Algorithm</th>'+sizes.map(function(s,k){return '<th>P'+(k+1)+' ('+s+'K)</th>'}).join('')+'<th>Placed</th><th>Waste</th></tr></thead><tbody>'+rows+'</tbody></table>';
+ $('cmpOut').innerHTML=h}
+algoNote();init();
+</script>
+</body>
+</html>
